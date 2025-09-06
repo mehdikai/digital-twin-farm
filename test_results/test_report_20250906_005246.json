@@ -1,0 +1,59 @@
+{
+  "timestamp": "2025-09-06T00:52:14.693688",
+  "overall_status": "failed",
+  "backend_tests": {},
+  "frontend_tests": {},
+  "api_tests": {
+    "/api/farm/current": {
+      "status": "failed",
+      "status_code": 500,
+      "response_time_ms": 2105.108,
+      "content_length": 265
+    },
+    "/api/farm/autonomous": {
+      "status": "passed",
+      "status_code": 200,
+      "response_time_ms": 2063.788,
+      "content_length": 700
+    },
+    "/api/farm/spatial/heatmap": {
+      "status": "passed",
+      "status_code": 200,
+      "response_time_ms": 2098.287,
+      "content_length": 38767
+    },
+    "/api/farm/economic/optimization": {
+      "status": "passed",
+      "status_code": 200,
+      "response_time_ms": 2108.23,
+      "content_length": 99
+    },
+    "/api/farm/digital-twin/sync": {
+      "status": "passed",
+      "status_code": 200,
+      "response_time_ms": 2089.854,
+      "content_length": 686
+    },
+    "/api/farm/decisions/history": {
+      "status": "passed",
+      "status_code": 200,
+      "response_time_ms": 2087.969,
+      "content_length": 5441
+    },
+    "/api/farm/predictions/yield-forecast": {
+      "status": "passed",
+      "status_code": 200,
+      "response_time_ms": 2082.7239999999997,
+      "content_length": 646
+    }
+  },
+  "system_health": {},
+  "performance_benchmarks": {},
+  "summary": {
+    "total_tests": 7,
+    "passed_tests": 6,
+    "failed_tests": 1,
+    "skipped_tests": 0,
+    "coverage_percentage": 85.71428571428571
+  }
+}

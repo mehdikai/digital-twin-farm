@@ -1,0 +1,12 @@
+# Backend dependencies
+flask
+flask-cors
+requests
+pandas
+numpy
+scikit-learn
+pytest
+pytest-cov
+psutil
+selenium
+webdriver-manager
