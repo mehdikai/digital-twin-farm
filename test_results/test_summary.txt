@@ -1,13 +1,13 @@
 ============================================================
 AUTONOMOUS FARM DIGITAL TWIN - TEST SUMMARY
 ============================================================
-Timestamp: 2025-09-06T13:01:34.625547
-Overall Status: PASSED
+Timestamp: 2025-09-06T23:44:23.433975
+Overall Status: FAILED
 Total Tests: 12
-Passed: 12
-Failed: 0
+Passed: 11
+Failed: 1
 Skipped: 0
-Success Rate: 100.0%
+Success Rate: 91.7%
 
 BACKEND TESTS:
 --------------------
@@ -15,7 +15,7 @@ BACKEND TESTS:
 [PASS] backend_integration_tests: passed
 [PASS] data_validation_tests: passed
 [PASS] model_accuracy_tests: passed
-[PASS] system_health_tests: passed
+[FAIL] system_health_tests: failed
 
 FRONTEND TESTS:
 --------------------
@@ -32,9 +32,9 @@ API TESTS:
 
 SYSTEM HEALTH:
 --------------------
-[PASS] Overall Health: HEALTHY
+[FAIL] Overall Health: UNHEALTHY
 
 PERFORMANCE:
 --------------------
-Overall Score: 99.74615242242814/100
+Overall Score: 99.7361876130104/100
 Performance Rating: EXCELLENT
