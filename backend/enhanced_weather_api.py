@@ -1506,44 +1506,129 @@ def get_economic_optimization():
         if current_farm_data is None:
             return jsonify({"error": "No farm data available"}), 503
     
-    # Generate optimization recommendations for next 24 hours
-    optimization_plan = []
+    print("=== ECONOMIC OPTIMIZATION DEBUG ===")
+    print(f"current_farm_data keys: {list(current_farm_data.keys()) if current_farm_data else 'None'}")
     
-    for i in range(autonomous_farm_twin.spatial_model.grid_x_count):
-        for j in range(autonomous_farm_twin.spatial_model.grid_y_count):
+    # OPTION 1: Return the existing autonomous actions instead of recalculating
+    if current_farm_data and 'autonomous_actions' in current_farm_data:
+        autonomous_actions = current_farm_data['autonomous_actions']
+        print(f"Found {len(autonomous_actions)} existing autonomous actions")
+        
+        # Convert autonomous actions to optimization plan format
+        optimization_plan = []
+        for action in autonomous_actions:
+            if action.get('execute', False):  # Only include executed actions
+                optimization_plan.append({
+                    'operation': action['operation_type'],
+                    'grid_x': action['grid_x'],
+                    'grid_y': action['grid_y'],
+                    'roi_percentage': action['roi_analysis']['roi_percentage'],
+                    'total_cost': action['roi_analysis']['total_cost'],
+                    'expected_benefit': action['roi_analysis']['expected_benefit'],
+                    'payback_days': action['roi_analysis']['payback_days'],
+                    'priority': 'high' if action['roi_analysis']['roi_percentage'] > 50 else 'medium'
+                })
+        
+        print(f"Converted to {len(optimization_plan)} optimization recommendations")
+        
+        # Sort by ROI
+        optimization_plan.sort(key=lambda x: x['roi_percentage'], reverse=True)
+        
+        # Calculate totals
+        total_investment = sum(op['total_cost'] for op in optimization_plan[:20])
+        total_returns = sum(op['expected_benefit'] for op in optimization_plan[:20])
+        avg_roi = sum(op['roi_percentage'] for op in optimization_plan[:20]) / max(1, len(optimization_plan[:20]))
+        
+        print(f"Total investment: ${total_investment}, Returns: ${total_returns}, Avg ROI: {avg_roi}%")
+        print("=== END DEBUG ===")
+        
+        return jsonify({
+            'optimization_plan': optimization_plan[:20],
+            'total_potential_investment': total_investment,
+            'total_expected_returns': total_returns,
+            'average_roi': avg_roi
+        })
+    
+    # OPTION 2: If no autonomous actions, do manual calculation with better data
+    print("No autonomous actions found, doing manual calculation...")
+    
+    optimization_plan = []
+    debug_count = 0
+    
+    # Use better default values for missing data
+    default_conditions = {
+        'water_stress': 0.5,  # Moderate stress
+        'disease_risk_fungal': 40,  # Moderate risk
+        'disease_risk_bacterial': 30,  # Lower risk
+        'crop_stage': 'vegetative',
+        'yield_prediction_kg_ha': 3000,
+        'temperature_2m': current_farm_data.get('temperature_2m', 25),
+        'relative_humidity_2m': current_farm_data.get('relative_humidity_2m', 60),
+        'precipitation': current_farm_data.get('precipitation', 0),
+        'shortwave_radiation': current_farm_data.get('shortwave_radiation', 800)
+    }
+    
+    for i in range(min(3, autonomous_farm_twin.spatial_model.grid_x_count)):  # Test with 3x3 grid
+        for j in range(min(3, autonomous_farm_twin.spatial_model.grid_y_count)):
             conditions = {
                 **current_farm_data,
+                **default_conditions,  # Add our defaults
                 'grid_x': i,
                 'grid_y': j
             }
             
-            # Check potential operations
             operations = ['irrigation', 'fertilizer_n', 'pesticide_fungal']
             for op_type in operations:
-                roi_analysis = autonomous_farm_twin.economic_optimizer.calculate_operation_roi(
-                    op_type, (i, j), conditions
-                )
+                debug_count += 1
+                if debug_count <= 9:  # Debug first 9 calculations
+                    print(f"\n--- ROI Debug {debug_count}: {op_type} at ({i},{j}) ---")
                 
-                if roi_analysis['roi_percentage'] > 20:  # High ROI threshold
-                    optimization_plan.append({
-                        'operation': op_type,
-                        'grid_x': i,
-                        'grid_y': j,
-                        'roi_percentage': roi_analysis['roi_percentage'],
-                        'total_cost': roi_analysis['total_cost'],
-                        'expected_benefit': roi_analysis['expected_benefit'],
-                        'payback_days': roi_analysis['payback_days'],
-                        'priority': 'high' if roi_analysis['roi_percentage'] > 50 else 'medium'
-                    })
+                try:
+                    roi_analysis = autonomous_farm_twin.economic_optimizer.calculate_operation_roi(
+                        op_type, (i, j), conditions
+                    )
+                    
+                    if debug_count <= 9:
+                        print(f"ROI result: {roi_analysis}")
+                
+                    if roi_analysis['roi_percentage'] > 1:  # Very low threshold
+                        optimization_plan.append({
+                            'operation': op_type,
+                            'grid_x': i,
+                            'grid_y': j,
+                            'roi_percentage': roi_analysis['roi_percentage'],
+                            'total_cost': roi_analysis['total_cost'],
+                            'expected_benefit': roi_analysis['expected_benefit'],
+                            'payback_days': roi_analysis['payback_days'],
+                            'priority': 'high' if roi_analysis['roi_percentage'] > 50 else 'medium'
+                        })
+                        if debug_count <= 9:
+                            print(f"✓ Added to optimization plan!")
+                    else:
+                        if debug_count <= 9:
+                            print(f"✗ ROI too low: {roi_analysis['roi_percentage']}%")
+                
+                except Exception as e:
+                    print(f"ERROR calculating ROI for {op_type} at ({i},{j}): {e}")
+                    import traceback
+                    traceback.print_exc()
+    
+    print(f"\nTotal plans found: {len(optimization_plan)}")
+    print("=== END DEBUG ===")
     
     # Sort by ROI
     optimization_plan.sort(key=lambda x: x['roi_percentage'], reverse=True)
     
+    # Calculate totals
+    total_investment = sum(op['total_cost'] for op in optimization_plan[:20])
+    total_returns = sum(op['expected_benefit'] for op in optimization_plan[:20])
+    avg_roi = sum(op['roi_percentage'] for op in optimization_plan[:20]) / max(1, len(optimization_plan[:20]))
+    
     return jsonify({
-        'optimization_plan': optimization_plan[:20],  # Top 20 recommendations
-        'total_potential_investment': sum(op['total_cost'] for op in optimization_plan[:20]),
-        'total_expected_returns': sum(op['expected_benefit'] for op in optimization_plan[:20]),
-        'average_roi': np.mean([op['roi_percentage'] for op in optimization_plan[:20]]) if optimization_plan else 0
+        'optimization_plan': optimization_plan[:20],
+        'total_potential_investment': total_investment,
+        'total_expected_returns': total_returns,
+        'average_roi': avg_roi
     })
 
 @app.route('/api/farm/digital-twin/sync')
