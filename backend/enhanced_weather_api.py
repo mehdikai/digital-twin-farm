@@ -9,25 +9,27 @@ from datetime import datetime, timedelta
 import json
 import math
 import sqlite3
-import os
 from sklearn.linear_model import LinearRegression
 from sklearn.preprocessing import StandardScaler
 from sklearn.ensemble import RandomForestRegressor
 from scipy.optimize import minimize
 from scipy.spatial.distance import cdist
+import os
+if not os.environ.get('JWT_SECRET_KEY'):
+    os.environ['JWT_SECRET_KEY'] = 'dev-secret-key-change-in-production'
 import warnings
 warnings.filterwarnings('ignore')
 from auth import init_auth_db, auth_bp, token_required, optional_token, get_current_user
-from auth.middleware import token_required, optional_token
 
 app = Flask(__name__)
 init_auth_db()
 app.register_blueprint(auth_bp)
 
 CORS(app, 
-     origins=["http://localhost:3000", "http://127.0.0.1:3000"],  # React dev server
-     allow_headers=["Content-Type", "Authorization"],
-     methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"])
+     origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+     allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
+     methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+     supports_credentials=True)
 
 # Global variables
 current_weather_data = None
@@ -1823,11 +1825,11 @@ def configure_autonomous_system():
 @app.route('/api/user/profile')
 @token_required
 def get_user_profile():
-    user = request.user  # set by token_required
+    user = request.user  # Set by token_required middleware
     return jsonify({
+        'success': True,
         'authenticated': True,
-        'username': user.username,
-        'user_id': user.id
+        'user': user.to_dict()
     })
 
 @app.route('/api/farm/user/settings', methods=['GET', 'POST'])
@@ -1892,6 +1894,17 @@ def interpolate_stream(start, end, skip_first=False):
         yield record
 
 if __name__ == '__main__':
+    # Better error handling
+    try:
+        print("Testing authentication database...")
+        conn = User.get_db_connection()
+        conn.execute("SELECT COUNT(*) FROM users").fetchone()
+        conn.close()
+        print("✅ Authentication database ready")
+    except Exception as e:
+        print(f"❌ Authentication database error: {e}")
+        print("Initializing database...")
+        init_auth_db()
     # Initialize enhanced systems
     print("Initializing Autonomous Farm Digital Twin v3.0...")
     print("=" * 60)

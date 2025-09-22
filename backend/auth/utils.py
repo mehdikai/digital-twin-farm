@@ -3,7 +3,7 @@ import jwt
 import bcrypt
 import os
 from datetime import datetime, timedelta
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Tuple
 
 # JWT Configuration
 JWT_SECRET_KEY = os.environ.get('JWT_SECRET_KEY', 'your-super-secret-key-change-in-production')
@@ -139,3 +139,15 @@ def create_error_response(message: str, status_code: int = 400) -> tuple[Dict[st
         'message': message,
         'error': True
     }, status_code
+
+# In utils.py
+def sanitize_input(text: str, max_length: int = None) -> str:
+    """Sanitize user input"""
+    if not isinstance(text, str):
+        return ""
+    
+    text = text.strip()
+    if max_length:
+        text = text[:max_length]
+    
+    return text
