@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, Response
 from flask_cors import CORS
 import requests
 import pandas as pd
@@ -17,9 +17,17 @@ from scipy.optimize import minimize
 from scipy.spatial.distance import cdist
 import warnings
 warnings.filterwarnings('ignore')
+from auth import init_auth_db, auth_bp, token_required, optional_token, get_current_user
+from auth.middleware import token_required, optional_token
 
 app = Flask(__name__)
-CORS(app)
+init_auth_db()
+app.register_blueprint(auth_bp)
+
+CORS(app, 
+     origins=["http://localhost:3000", "http://127.0.0.1:3000"],  # React dev server
+     allow_headers=["Content-Type", "Authorization"],
+     methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"])
 
 # Global variables
 current_weather_data = None
@@ -1340,6 +1348,7 @@ def enhanced_autonomous_worker():
 # === ENHANCED API ROUTES ===
 
 @app.route('/api/farm/autonomous')
+@token_required
 def get_autonomous_status():
     """Get autonomous system status and performance"""
     with data_lock:
@@ -1356,6 +1365,7 @@ def get_autonomous_status():
         })
 
 @app.route('/api/farm/spatial/heatmap')
+@token_required
 def get_spatial_heatmap():
     """Get spatial heatmap data"""
     heatmap_data = []
@@ -1389,6 +1399,7 @@ def get_spatial_heatmap():
 # Add this endpoint to your Flask app after the other route definitions
 
 @app.route('/api/farm/current')
+@token_required
 def get_current_farm_data():
     """Get current farm data"""
     with data_lock:
@@ -1444,6 +1455,7 @@ def get_current_farm_data():
 from flask import Response
 
 @app.route('/api/farm/stream', methods=['OPTIONS'])
+@token_required
 def stream_options():
     """Handle preflight OPTIONS request for streaming endpoint"""
     response = Response()
@@ -1469,6 +1481,7 @@ def _convert_to_serializable(obj):
         return obj
 
 @app.route('/api/farm/stream')
+@token_required
 def stream_farm_data():
     """Stream farm data using Server-Sent Events"""
     def generate():
@@ -1500,6 +1513,7 @@ def stream_farm_data():
     )
 
 @app.route('/api/farm/economic/optimization')
+@token_required
 def get_economic_optimization():
     """Get economic optimization recommendations"""
     with data_lock:
@@ -1632,6 +1646,7 @@ def get_economic_optimization():
     })
 
 @app.route('/api/farm/digital-twin/sync')
+@token_required
 def get_twin_sync_status():
     """Get digital twin synchronization status"""
     with data_lock:
@@ -1668,6 +1683,7 @@ def get_twin_sync_status():
     })
 
 @app.route('/api/farm/decisions/history')
+@token_required
 def get_decision_history():
     """Get autonomous decision history and performance"""
     decision_history = autonomous_farm_twin.decision_engine.decision_log[-50:]  # Last 50 decisions
@@ -1712,6 +1728,7 @@ def get_decision_history():
     })
 
 @app.route('/api/farm/predictions/yield-forecast')
+@token_required
 def get_yield_forecast():
     """Get advanced yield forecasting with confidence intervals"""
     with data_lock:
@@ -1773,6 +1790,7 @@ def get_yield_forecast():
     })
 
 @app.route('/api/farm/autonomous/configure', methods=['POST'])
+@token_required
 def configure_autonomous_system():
     """Configure autonomous decision parameters"""
     try:
@@ -1802,7 +1820,39 @@ def configure_autonomous_system():
     except Exception as e:
         return jsonify({'error': str(e)}), 400
 
+@app.route('/api/user/profile')
+@token_required
+def get_user_profile():
+    user = request.user  # set by token_required
+    return jsonify({
+        'authenticated': True,
+        'username': user.username,
+        'user_id': user.id
+    })
 
+@app.route('/api/farm/user/settings', methods=['GET', 'POST'])
+@token_required
+def user_settings():
+    """Get or update user-specific farm settings"""
+    if request.method == 'GET':
+        # Return user settings (could be stored in database)
+        return jsonify({
+            'success': True,
+            'settings': {
+                'notifications_enabled': True,
+                'auto_execute_threshold': 80,
+                'preferred_units': 'metric'
+            }
+        })
+    
+    elif request.method == 'POST':
+        # Update user settings
+        settings = request.get_json()
+        # Save to database...
+        return jsonify({
+            'success': True,
+            'message': 'Settings updated successfully'
+        })
 
 # Utility functions that were referenced but not defined
 def fetch_last_two():
