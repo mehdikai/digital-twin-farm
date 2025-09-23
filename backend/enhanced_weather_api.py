@@ -1093,19 +1093,29 @@ class DigitalTwinSynchronizer:
             )
             state['temperature'] = corrected_temperature
             
-            # Log correction
-            self.db_manager.db_manager.execute('''
-                INSERT INTO twin_sync_log (sync_type, real_world_state, digital_state, 
-                                         deviation_score, corrective_action, timestamp)
-                VALUES (?, ?, ?, ?, ?, ?)
-            ''', (
-                'sensor_correction',
-                json.dumps(sensor_reading),
-                json.dumps(twin_prediction),
-                deviation,
-                f'Corrected grid ({grid_x}, {grid_y})',
-                datetime.now().isoformat()
-            ))
+            # Log correction - FIX: Use proper database connection
+            try:
+                conn = sqlite3.connect(self.db_manager.db_path)
+                cursor = conn.cursor()
+                
+                cursor.execute('''
+                    INSERT INTO twin_sync_log (sync_type, real_world_state, digital_state, 
+                                            deviation_score, corrective_action, timestamp)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                ''', (
+                    'sensor_correction',
+                    json.dumps(sensor_reading),
+                    json.dumps(twin_prediction),
+                    deviation,
+                    f'Corrected grid ({grid_x}, {grid_y})',
+                    datetime.now().isoformat()
+                ))
+                
+                conn.commit()
+                conn.close()
+                
+            except Exception as db_error:
+                print(f"Database logging error: {db_error}")
             
             return True
             
@@ -1483,9 +1493,44 @@ def _convert_to_serializable(obj):
         return obj
 
 @app.route('/api/farm/stream')
-@token_required
 def stream_farm_data():
-    """Stream farm data using Server-Sent Events"""
+    """Stream farm data using Server-Sent Events with token authentication"""
+    # Check authentication via query parameter for EventSource compatibility
+    token = request.args.get('token')
+    
+    if token:
+        try:
+            from auth.utils import decode_token
+            from auth.models import User
+            
+            payload = decode_token(token)
+            user = User.get_by_id(payload['user_id'])
+            
+            if not user:
+                return jsonify({"error": "Invalid token"}), 401
+                
+        except Exception as e:
+            return jsonify({"error": "Authentication failed"}), 401
+    else:
+        # Check Authorization header as fallback
+        authorization_header = request.headers.get('Authorization')
+        if authorization_header:
+            try:
+                from auth.utils import extract_token_from_header, decode_token
+                from auth.models import User
+                
+                token = extract_token_from_header(authorization_header)
+                payload = decode_token(token)
+                user = User.get_by_id(payload['user_id'])
+                
+                if not user:
+                    return jsonify({"error": "Invalid token"}), 401
+                    
+            except Exception:
+                return jsonify({"error": "Authentication required"}), 401
+        else:
+            return jsonify({"error": "Authentication required"}), 401
+    
     def generate():
         last_data = None
         while True:
@@ -1513,7 +1558,6 @@ def stream_farm_data():
             'Access-Control-Allow-Credentials': 'true'
         }
     )
-
 @app.route('/api/farm/economic/optimization')
 @token_required
 def get_economic_optimization():

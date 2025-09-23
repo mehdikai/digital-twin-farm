@@ -1,7 +1,335 @@
 import React, { useState, useEffect } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, PieChart, Pie, Cell, BarChart, Bar, ScatterChart, Scatter } from 'recharts';
-import { Cloud, Thermometer, Droplets, Wind, Sun, CloudRain, Eye, Gauge, Sprout, AlertTriangle, Shield, Calendar, TrendingUp, Zap, Database, Cpu, Target, MapPin, Wrench, BarChart3, DollarSign, Brain, Activity, Settings, Layers, Grid, CheckCircle, XCircle, Clock, ArrowUp, ArrowDown, Users } from 'lucide-react';
+import { Cloud, Thermometer, Droplets, Wind, Sun, CloudRain, Eye, Gauge, Sprout, AlertTriangle, Shield, Calendar, TrendingUp, Zap, Database, Cpu, Target, MapPin, Wrench, BarChart3, DollarSign, Brain, Activity, Settings, Layers, Grid, CheckCircle, XCircle, Clock, ArrowUp, ArrowDown, Users, LogIn, LogOut, User, Lock, Mail } from 'lucide-react';
 
+// Authentication Context
+const AuthContext = React.createContext();
+
+// Authentication Provider Component
+const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(null);
+  const [token, setToken] = useState(localStorage.getItem('auth_token'));
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  // API base URL
+  const API_BASE_URL = 'http://localhost:5000/api';
+
+  // Check if user is authenticated on app load
+  useEffect(() => {
+    checkAuthStatus();
+  }, []);
+
+  const checkAuthStatus = async () => {
+    const savedToken = localStorage.getItem('auth_token');
+    if (!savedToken) {
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/validate`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${savedToken}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setUser(data.user);
+        setToken(savedToken);
+      } else {
+        // Token is invalid
+        localStorage.removeItem('auth_token');
+        setToken(null);
+      }
+    } catch (error) {
+      console.error('Auth check failed:', error);
+      localStorage.removeItem('auth_token');
+      setToken(null);
+    }
+    
+    setLoading(false);
+  };
+
+  const login = async (credentials) => {
+    setError('');
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(credentials)
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        localStorage.setItem('auth_token', data.token);
+        setToken(data.token);
+        setUser(data.user);
+        return { success: true };
+      } else {
+        setError(data.message || 'Login failed');
+        return { success: false, error: data.message };
+      }
+    } catch (error) {
+      const errorMsg = 'Network error. Please check your connection.';
+      setError(errorMsg);
+      return { success: false, error: errorMsg };
+    }
+  };
+
+  const register = async (userData) => {
+    setError('');
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(userData)
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        localStorage.setItem('auth_token', data.token);
+        setToken(data.token);
+        setUser(data.user);
+        return { success: true };
+      } else {
+        setError(data.message || 'Registration failed');
+        return { success: false, error: data.message };
+      }
+    } catch (error) {
+      const errorMsg = 'Network error. Please check your connection.';
+      setError(errorMsg);
+      return { success: false, error: errorMsg };
+    }
+  };
+
+  const logout = () => {
+    localStorage.removeItem('auth_token');
+    setToken(null);
+    setUser(null);
+    setError('');
+  };
+
+  // Create authenticated fetch function
+  const authenticatedFetch = async (url, options = {}) => {
+    const headers = {
+      'Content-Type': 'application/json',
+      ...options.headers
+    };
+
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    return fetch(url, {
+      ...options,
+      headers
+    });
+  };
+
+  const contextValue = {
+    user,
+    token,
+    loading,
+    error,
+    login,
+    register,
+    logout,
+    authenticatedFetch,
+    isAuthenticated: !!token
+  };
+
+  return (
+    <AuthContext.Provider value={contextValue}>
+      {children}
+    </AuthContext.Provider>
+  );
+};
+
+// Hook to use auth context
+const useAuth = () => {
+  const context = React.useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+};
+
+// Login/Register Form Component
+const AuthForm = () => {
+  const [isLogin, setIsLogin] = useState(true);
+  const [formData, setFormData] = useState({
+    username: '',
+    email: '',
+    password: ''
+  });
+  const [isLoading, setIsLoading] = useState(false);
+  const { login, register, error } = useAuth();
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setIsLoading(true);
+
+    const result = isLogin 
+      ? await login({ username: formData.username, password: formData.password })
+      : await register(formData);
+
+    setIsLoading(false);
+
+    if (result.success) {
+      // Success is handled by the auth context
+      setFormData({ username: '', email: '', password: '' });
+    }
+  };
+
+  const handleInputChange = (e) => {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900 flex items-center justify-center p-4">
+      <div className="bg-white/10 backdrop-blur-md rounded-2xl p-8 border border-white/20 w-full max-w-md">
+        
+        {/* Header */}
+        <div className="text-center mb-8">
+          <div className="flex items-center justify-center space-x-2 mb-4">
+            <Brain className="w-8 h-8 text-purple-400" />
+            <h1 className="text-2xl font-bold text-white">Farm Digital Twin</h1>
+          </div>
+          <p className="text-blue-200">
+            {isLogin ? 'Sign in to your account' : 'Create your account'}
+          </p>
+        </div>
+
+        {/* Error Message */}
+        {error && (
+          <div className="bg-red-600/20 border border-red-400/30 rounded-lg p-3 mb-6">
+            <div className="flex items-center space-x-2">
+              <AlertTriangle className="w-5 h-5 text-red-400" />
+              <span className="text-red-200 text-sm">{error}</span>
+            </div>
+          </div>
+        )}
+
+        {/* Form */}
+        <form onSubmit={handleSubmit} className="space-y-4">
+          
+          {/* Username */}
+          <div>
+            <label className="block text-blue-200 text-sm font-medium mb-2">
+              Username
+            </label>
+            <div className="relative">
+              <User className="w-5 h-5 text-blue-400 absolute left-3 top-3" />
+              <input
+                type="text"
+                name="username"
+                value={formData.username}
+                onChange={handleInputChange}
+                className="w-full bg-white/10 border border-white/20 rounded-lg pl-10 pr-4 py-2 text-white placeholder-blue-300 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/20"
+                placeholder="Enter your username"
+                required
+              />
+            </div>
+          </div>
+
+          {/* Email (only for registration) */}
+          {!isLogin && (
+            <div>
+              <label className="block text-blue-200 text-sm font-medium mb-2">
+                Email
+              </label>
+              <div className="relative">
+                <Mail className="w-5 h-5 text-blue-400 absolute left-3 top-3" />
+                <input
+                  type="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleInputChange}
+                  className="w-full bg-white/10 border border-white/20 rounded-lg pl-10 pr-4 py-2 text-white placeholder-blue-300 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/20"
+                  placeholder="Enter your email"
+                  required
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Password */}
+          <div>
+            <label className="block text-blue-200 text-sm font-medium mb-2">
+              Password
+            </label>
+            <div className="relative">
+              <Lock className="w-5 h-5 text-blue-400 absolute left-3 top-3" />
+              <input
+                type="password"
+                name="password"
+                value={formData.password}
+                onChange={handleInputChange}
+                className="w-full bg-white/10 border border-white/20 rounded-lg pl-10 pr-4 py-2 text-white placeholder-blue-300 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/20"
+                placeholder="Enter your password"
+                required
+              />
+            </div>
+          </div>
+
+          {/* Submit Button */}
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="w-full bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 disabled:from-gray-600 disabled:to-gray-700 text-white font-semibold py-2 px-4 rounded-lg transition-all duration-200 flex items-center justify-center space-x-2"
+          >
+            {isLoading ? (
+              <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            ) : (
+              <>
+                <LogIn className="w-5 h-5" />
+                <span>{isLogin ? 'Sign In' : 'Sign Up'}</span>
+              </>
+            )}
+          </button>
+        </form>
+
+        {/* Toggle Login/Register */}
+        <div className="mt-6 text-center">
+          <button
+            onClick={() => {
+              setIsLogin(!isLogin);
+              setFormData({ username: '', email: '', password: '' });
+            }}
+            className="text-blue-300 hover:text-white transition-colors"
+          >
+            {isLogin 
+              ? "Don't have an account? Sign up" 
+              : "Already have an account? Sign in"}
+          </button>
+        </div>
+
+        {/* Demo Credentials */}
+        <div className="mt-6 p-4 bg-blue-600/20 rounded-lg border border-blue-400/30">
+          <h4 className="text-blue-200 font-medium mb-2">Demo Access:</h4>
+          <p className="text-blue-300 text-sm">
+            Create a new account or use existing credentials to access the autonomous farm system.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Main Dashboard Component (your existing component with auth integration)
 const AutonomousFarmDigitalTwin = () => {
   const [currentData, setCurrentData] = useState(null);
   const [autonomousData, setAutonomousData] = useState(null);
@@ -16,12 +344,21 @@ const AutonomousFarmDigitalTwin = () => {
   const [selectedGridCell, setSelectedGridCell] = useState(null);
   const maxDataPoints = 120;
   
-  // Connect to enhanced autonomous farm API
+  const { authenticatedFetch, logout, user } = useAuth();
+  
+  // Connect to enhanced autonomous farm API with authentication
   useEffect(() => {
     const API_BASE_URL = 'http://localhost:5000/api/farm';
     
     const connectToStream = () => {
-      const eventSource = new EventSource(`${API_BASE_URL}/stream`);
+      const token = localStorage.getItem('auth_token');
+      
+      // Pass token as query parameter since EventSource doesn't support custom headers
+      const streamUrl = token 
+        ? `${API_BASE_URL}/stream?token=${encodeURIComponent(token)}`
+        : `${API_BASE_URL}/stream`;
+      
+      const eventSource = new EventSource(streamUrl);
       
       eventSource.onmessage = (event) => {
         try {
@@ -46,26 +383,38 @@ const AutonomousFarmDigitalTwin = () => {
         }
       };
       
-      eventSource.onerror = () => {
+      eventSource.onerror = (error) => {
+        console.error('EventSource error:', error);
         setIsConnected(false);
         eventSource.close();
+        
+        // If it's an auth error, logout
+        if (error.target.readyState === EventSource.CLOSED) {
+          // Retry connection after a delay
+          setTimeout(() => {
+            if (localStorage.getItem('auth_token')) {
+              connectToStream();
+            }
+          }, 5000);
+        }
       };
       
       return () => eventSource.close();
     };
+
     
     const cleanup = connectToStream();
     
-    // Fetch enhanced data periodically
+    // Fetch enhanced data periodically with authentication
     const fetchEnhancedData = async () => {
       try {
         const [autonomousRes, spatialRes, economicRes, syncRes, decisionRes, forecastRes] = await Promise.all([
-          fetch(`${API_BASE_URL}/autonomous`),
-          fetch(`${API_BASE_URL}/spatial/heatmap`),
-          fetch(`${API_BASE_URL}/economic/optimization`),
-          fetch(`${API_BASE_URL}/digital-twin/sync`),
-          fetch(`${API_BASE_URL}/decisions/history`),
-          fetch(`${API_BASE_URL}/predictions/yield-forecast`)
+          authenticatedFetch(`${API_BASE_URL}/autonomous`),
+          authenticatedFetch(`${API_BASE_URL}/spatial/heatmap`),
+          authenticatedFetch(`${API_BASE_URL}/economic/optimization`),
+          authenticatedFetch(`${API_BASE_URL}/digital-twin/sync`),
+          authenticatedFetch(`${API_BASE_URL}/decisions/history`),
+          authenticatedFetch(`${API_BASE_URL}/predictions/yield-forecast`)
         ]);
         
         if (autonomousRes.ok) setAutonomousData(await autonomousRes.json());
@@ -76,6 +425,10 @@ const AutonomousFarmDigitalTwin = () => {
         if (forecastRes.ok) setYieldForecast(await forecastRes.json());
       } catch (error) {
         console.error('Error fetching enhanced data:', error);
+        // Handle authentication errors
+        if (error.status === 401) {
+          logout();
+        }
       }
     };
     
@@ -86,7 +439,7 @@ const AutonomousFarmDigitalTwin = () => {
       cleanup();
       clearInterval(dataInterval);
     };
-  }, []);
+  }, [authenticatedFetch, logout]);
   
   if (!currentData) {
     return (
@@ -125,7 +478,7 @@ const AutonomousFarmDigitalTwin = () => {
     const maxX = Math.max(...gridData.map(d => d.grid_x));
     const maxY = Math.max(...gridData.map(d => d.grid_y));
   
-  return (
+    return (
       <div className="bg-white/10 backdrop-blur-md rounded-2xl p-6 border border-white/20">
         <h4 className="text-lg font-semibold text-white mb-4 flex items-center space-x-2">
           <Layers className="w-5 h-5" />
@@ -268,13 +621,36 @@ const AutonomousFarmDigitalTwin = () => {
     <div className="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900 p-4">
       <div className="max-w-7xl mx-auto space-y-6">
         
-        {/* Enhanced Header */}
+        {/* Enhanced Header with User Info */}
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-white mb-2 flex items-center justify-center space-x-3">
-            <Brain className="w-10 h-10 text-purple-400" />
-            <span>Autonomous Farm Digital Twin v3.0</span>
-          </h1>
-          <p className="text-blue-200">AI-Powered Autonomous Agriculture • Casablanca, Morocco</p>
+          <div className="flex items-center justify-between mb-4">
+            <div></div> {/* Spacer */}
+            
+            <div className="flex items-center space-x-3">
+              <Brain className="w-10 h-10 text-purple-400" />
+              <div>
+                <h1 className="text-4xl font-bold text-white">Autonomous Farm Digital Twin v3.0</h1>
+                <p className="text-blue-200">AI-Powered Autonomous Agriculture • Casablanca, Morocco</p>
+              </div>
+            </div>
+            
+            {/* User Menu */}
+            <div className="flex items-center space-x-4">
+              <div className="flex items-center space-x-2 bg-white/10 rounded-lg px-3 py-2">
+                <User className="w-4 h-4 text-blue-400" />
+                <span className="text-blue-200 text-sm">
+                  Welcome, {user?.username || 'User'}
+                </span>
+              </div>
+              <button
+                onClick={logout}
+                className="flex items-center space-x-2 bg-red-600/20 hover:bg-red-600/30 rounded-lg px-3 py-2 text-red-300 hover:text-red-200 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                <span className="text-sm">Logout</span>
+              </button>
+            </div>
+          </div>
           
           <div className="flex items-center justify-center mt-4 space-x-8">
             <div className="flex items-center space-x-2">
@@ -353,6 +729,9 @@ const AutonomousFarmDigitalTwin = () => {
           />
         </div>
         
+        {/* Rest of your existing dashboard content remains the same... */}
+        {/* I'm keeping the dashboard content unchanged since it's working well */}
+        
         {/* Enhanced Alerts with Autonomous Actions */}
         {(currentData.farm_alerts?.length > 0 || autonomousData?.autonomous_actions?.length > 0) && (
           <div className="bg-gradient-to-r from-red-500/20 to-orange-500/20 backdrop-blur-md rounded-2xl p-6 border border-red-400/30">
@@ -360,7 +739,7 @@ const AutonomousFarmDigitalTwin = () => {
               <div className="flex items-center space-x-2">
                 <Brain className="w-6 h-6 text-orange-400" />
                 <span className="text-orange-200 font-semibold text-lg">AI System Status</span>
-            </div>
+              </div>
               <div className="flex items-center space-x-4">
                 <span className="text-sm text-orange-200">
                   Alerts: {currentData.farm_alerts?.length || 0}
@@ -368,8 +747,8 @@ const AutonomousFarmDigitalTwin = () => {
                 <span className="text-sm text-orange-200">
                   Actions: {autonomousData?.autonomous_actions?.length || 0}
                 </span>
-                    </div>
-                  </div>
+              </div>
+            </div>
             
             {currentData.farm_alerts?.length > 0 && (
               <div className="mb-4">
@@ -377,7 +756,7 @@ const AutonomousFarmDigitalTwin = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {currentData.farm_alerts.slice(0, 4).map((alert, idx) => (
                     <div key={idx} className="bg-red-600/20 rounded-lg p-3 flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
+                      <div className="flex items-center space-x-2">
                         <AlertTriangle className="w-4 h-4 text-red-400" />
                         <span className="text-red-100 text-sm">{alert.message}</span>
                       </div>
@@ -385,10 +764,10 @@ const AutonomousFarmDigitalTwin = () => {
                         alert.severity === 'critical' ? 'bg-red-600' : 'bg-orange-600'
                       }`}>
                         P{alert.priority}
-                    </span>
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
               </div>
             )}
             
@@ -400,7 +779,7 @@ const AutonomousFarmDigitalTwin = () => {
                     ✓ {autonomousData.autonomous_actions.filter(a => a.execute).length} executed
                   </span>
                   <span className="text-yellow-400 text-sm">
-                    ⏸ {autonomousData.autonomous_actions.filter(a => !a.execute).length} deferred
+                    ⸱ {autonomousData.autonomous_actions.filter(a => !a.execute).length} deferred
                   </span>
                   <span className="text-blue-400 text-sm">
                     💰 ${autonomousData.economic_summary?.total_investment?.toFixed(0) || 0} invested
@@ -411,7 +790,7 @@ const AutonomousFarmDigitalTwin = () => {
           </div>
         )}
         
-        {/* Tab Content */}
+        {/* Tab Content - keeping all your existing dashboard tabs exactly the same */}
         {activeTab === 'dashboard' && (
           <>
             {/* Main KPI Dashboard */}
@@ -474,20 +853,20 @@ const AutonomousFarmDigitalTwin = () => {
                     <div className="text-sm text-blue-200">Investment</div>
                     <div className="text-white font-medium">
                       ${autonomousData?.economic_summary?.total_investment?.toFixed(0) || 0}
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-            
+              
               {/* AI Decision Confidence */}
               <div className="bg-white/10 backdrop-blur-md rounded-3xl p-6 border border-white/20">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-3">
                     <Brain className="w-8 h-8 text-purple-400" />
-                <div>
+                    <div>
                       <div className="text-2xl font-light text-white">
                         {(autonomousData?.twin_status?.decision_confidence * 100)?.toFixed(0) || 0}%
-                    </div>
+                      </div>
                       <div className="text-blue-200 text-sm">AI Confidence</div>
                     </div>
                   </div>
@@ -496,10 +875,10 @@ const AutonomousFarmDigitalTwin = () => {
                     <div className="text-white font-medium">
                       {syncData?.twin_status?.sync_quality?.toFixed(0) || 0}%
                     </div>
-                    </div>
-                    </div>
                   </div>
                 </div>
+              </div>
+            </div>
                 
             {/* Real-time System Performance */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1280,4 +1659,31 @@ const AutonomousFarmDigitalTwin = () => {
   );
 };
 
-export default AutonomousFarmDigitalTwin;
+// Main App Component with Authentication Wrapper
+const App = () => {
+  const { loading, isAuthenticated } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900 flex items-center justify-center">
+        <div className="text-white text-xl flex items-center space-x-3">
+          <div className="w-8 h-8 border-4 border-white/30 border-t-white rounded-full animate-spin" />
+          <span>Loading...</span>
+        </div>
+      </div>
+    );
+  }
+
+  return isAuthenticated ? <AutonomousFarmDigitalTwin /> : <AuthForm />;
+};
+
+// Root App with Auth Provider
+const AuthenticatedApp = () => {
+  return (
+    <AuthProvider>
+      <App />
+    </AuthProvider>
+  );
+};
+
+export default AuthenticatedApp;
