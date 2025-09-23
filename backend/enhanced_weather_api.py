@@ -1876,6 +1876,33 @@ def get_user_profile():
         'user': user.to_dict()
     })
 
+@app.route('/api/user/profile', methods=['PUT'])
+@token_required
+def update_user_profile():
+    """Update user profile information"""
+    try:
+        data = request.get_json()
+        user = request.user  # Set by token_required middleware
+        
+        # Update user profile (you'll need to add these fields to your User model)
+        if 'username' in data:
+            user.username = data['username']
+        if 'email' in data:
+            user.email = data['email']
+        if 'profilePicture' in data:
+            user.profile_picture = data['profilePicture']  # You may want to handle file upload properly
+        
+        # Save to database
+        user.save()  # You'll need to implement this method
+        
+        return jsonify({
+            'success': True,
+            'user': user.to_dict()
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+
 @app.route('/api/farm/user/settings', methods=['GET', 'POST'])
 @token_required
 def user_settings():

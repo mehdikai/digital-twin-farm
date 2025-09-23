@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, PieChart, Pie, Cell, BarChart, Bar, ScatterChart, Scatter } from 'recharts';
 import { Cloud, Thermometer, Droplets, Wind, Sun, CloudRain, Eye, Gauge, Sprout, AlertTriangle, Shield, Calendar, TrendingUp, Zap, Database, Cpu, Target, MapPin, Wrench, BarChart3, DollarSign, Brain, Activity, Settings, Layers, Grid, CheckCircle, XCircle, Clock, ArrowUp, ArrowDown, Users, LogIn, LogOut, User, Lock, Mail } from 'lucide-react';
+import ProfileDropdown from './ProfileDropdown';
 
 // Authentication Context
 const AuthContext = React.createContext();
@@ -634,22 +635,15 @@ const AutonomousFarmDigitalTwin = () => {
               </div>
             </div>
             
-            {/* User Menu */}
-            <div className="flex items-center space-x-4">
-              <div className="flex items-center space-x-2 bg-white/10 rounded-lg px-3 py-2">
-                <User className="w-4 h-4 text-blue-400" />
-                <span className="text-blue-200 text-sm">
-                  Welcome, {user?.username || 'User'}
-                </span>
-              </div>
-              <button
-                onClick={logout}
-                className="flex items-center space-x-2 bg-red-600/20 hover:bg-red-600/30 rounded-lg px-3 py-2 text-red-300 hover:text-red-200 transition-colors"
-              >
-                <LogOut className="w-4 h-4" />
-                <span className="text-sm">Logout</span>
-              </button>
-            </div>
+            {/* Profile Dropdown - replaces the existing user menu */}
+            <ProfileDropdown 
+              user={user}
+              logout={logout}
+              onProfileUpdate={(updatedProfile) => {
+                // You can add API call here to update user profile on backend
+                console.log('Profile updated:', updatedProfile);
+              }}
+            />
           </div>
           
           <div className="flex items-center justify-center mt-4 space-x-8">
