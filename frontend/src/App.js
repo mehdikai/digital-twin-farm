@@ -643,6 +643,7 @@ const AutonomousFarmDigitalTwin = () => {
                 // You can add API call here to update user profile on backend
                 console.log('Profile updated:', updatedProfile);
               }}
+              authenticatedFetch={authenticatedFetch}
             />
           </div>
           
@@ -1586,7 +1587,10 @@ const AutonomousFarmDigitalTwin = () => {
             <span>Autonomous Digital Twin Control Center</span>
           </h3>
           
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Simple Config Panel */}
+          <ConfigPanel authenticatedFetch={authenticatedFetch} />
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
             
             <button className="p-4 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white rounded-lg font-medium transition-all shadow-lg">
               <div className="flex flex-col items-center space-y-2">
@@ -1594,7 +1598,7 @@ const AutonomousFarmDigitalTwin = () => {
                 <span>AI Decision Engine</span>
                 <span className="text-xs opacity-75">
                   {autonomousData?.twin_status?.autonomous_capability || 'Active'}
-                    </span>
+                </span>
               </div>
             </button>
             
@@ -1604,7 +1608,7 @@ const AutonomousFarmDigitalTwin = () => {
                 <span>Economic Optimizer</span>
                 <span className="text-xs opacity-75">
                   {autonomousData?.economic_summary?.average_roi?.toFixed(1) || 0}% ROI
-                    </span>
+                </span>
               </div>
             </button>
             
@@ -1614,7 +1618,7 @@ const AutonomousFarmDigitalTwin = () => {
                 <span>Spatial Analysis</span>
                 <span className="text-xs opacity-75">
                   {spatialData?.heatmap_data?.length || 0} grid cells
-                    </span>
+                </span>
               </div>
             </button>
             
@@ -1669,6 +1673,98 @@ const App = () => {
   }
 
   return isAuthenticated ? <AutonomousFarmDigitalTwin /> : <AuthForm />;
+};
+
+// Simple Config Panel component
+const ConfigPanel = ({ authenticatedFetch }) => {
+  const [isOpen, setIsOpen] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const [thresholds, setThresholds] = React.useState({
+    min_roi_percentage: 15,
+    max_risk_score: 0.4,
+    min_confidence: 0.7,
+    max_cost_per_hectare: 200
+  });
+  const [operationCosts, setOperationCosts] = React.useState({
+    irrigation: { cost_per_ha: 15 },
+    fertilizer_n: { cost_per_ha: 120 },
+    fertilizer_p: { cost_per_ha: 80 }
+  });
+  
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const res = await authenticatedFetch('http://localhost:5000/api/farm/autonomous/configure', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          decision_thresholds: thresholds,
+          operation_costs: operationCosts
+        })
+      });
+      if (!res.ok) throw new Error('Failed to save configuration');
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setSaving(false);
+      setIsOpen(false);
+    }
+  };
+
+  return (
+    <div className="mb-4">
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full text-left px-4 py-3 rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 text-white flex items-center justify-between"
+      >
+        <span>Configure Autonomous System</span>
+        <svg className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+      {isOpen && (
+        <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="bg-white/10 rounded-lg p-4 border border-white/20">
+            <h4 className="text-white font-semibold mb-3">Decision Thresholds</h4>
+            <div className="space-y-3 text-sm">
+              <div className="flex items-center justify-between">
+                <label className="text-blue-200">Min ROI (%)</label>
+                <input type="number" value={thresholds.min_roi_percentage} onChange={e => setThresholds(v => ({ ...v, min_roi_percentage: Number(e.target.value) }))} className="w-24 bg-white/10 border border-white/20 rounded px-2 py-1 text-white" />
+              </div>
+              <div className="flex items-center justify-between">
+                <label className="text-blue-200">Max Risk Score</label>
+                <input type="number" step="0.01" value={thresholds.max_risk_score} onChange={e => setThresholds(v => ({ ...v, max_risk_score: Number(e.target.value) }))} className="w-24 bg-white/10 border border-white/20 rounded px-2 py-1 text-white" />
+              </div>
+              <div className="flex items-center justify-between">
+                <label className="text-blue-200">Min Confidence</label>
+                <input type="number" step="0.01" value={thresholds.min_confidence} onChange={e => setThresholds(v => ({ ...v, min_confidence: Number(e.target.value) }))} className="w-24 bg-white/10 border border-white/20 rounded px-2 py-1 text-white" />
+              </div>
+              <div className="flex items-center justify-between">
+                <label className="text-blue-200">Max Cost/ha</label>
+                <input type="number" value={thresholds.max_cost_per_hectare} onChange={e => setThresholds(v => ({ ...v, max_cost_per_hectare: Number(e.target.value) }))} className="w-24 bg-white/10 border border-white/20 rounded px-2 py-1 text-white" />
+              </div>
+            </div>
+          </div>
+          <div className="bg-white/10 rounded-lg p-4 border border-white/20">
+            <h4 className="text-white font-semibold mb-3">Operation Costs ($/ha)</h4>
+            <div className="space-y-3 text-sm">
+              {['irrigation','fertilizer_n','fertilizer_p'].map(key => (
+                <div key={key} className="flex items-center justify-between">
+                  <label className="text-blue-200 capitalize">{key.replace('_',' ')}</label>
+                  <input type="number" value={operationCosts[key].cost_per_ha} onChange={e => setOperationCosts(v => ({ ...v, [key]: { ...v[key], cost_per_ha: Number(e.target.value) } }))} className="w-24 bg-white/10 border border-white/20 rounded px-2 py-1 text-white" />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="md:col-span-2 flex justify-end">
+            <button onClick={handleSave} disabled={saving} className="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white border border-green-400/40">
+              {saving ? 'Saving...' : 'Save Configuration'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
 
 // Root App with Auth Provider

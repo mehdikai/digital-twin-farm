@@ -1,10 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { User, Settings, LogOut, Camera, Edit3, Mail, Shield, Bell, Globe, Palette } from 'lucide-react';
 
-const ProfileDropdown = ({ user, logout, onProfileUpdate }) => {
+const ProfileDropdown = ({ user, logout, onProfileUpdate, authenticatedFetch }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [profileData, setProfileData] = useState({
     username: user?.username || 'User',
     email: user?.email || 'user@example.com',
@@ -35,6 +37,46 @@ const ProfileDropdown = ({ user, logout, onProfileUpdate }) => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Fetch profile and settings when opening dropdown
+  useEffect(() => {
+    const fetchData = async () => {
+      if (!isOpen || !authenticatedFetch) return;
+      setLoading(true);
+      try {
+        const [profileRes, settingsRes] = await Promise.all([
+          authenticatedFetch('http://localhost:5000/api/user/profile'),
+          authenticatedFetch('http://localhost:5000/api/farm/user/settings')
+        ]);
+        if (profileRes.ok) {
+          const profileJson = await profileRes.json();
+          const u = profileJson.user || {};
+          setProfileData(prev => ({
+            ...prev,
+            username: u.username || prev.username,
+            email: u.email || prev.email,
+            profilePicture: u.profilePicture || prev.profilePicture
+          }));
+        }
+        if (settingsRes.ok) {
+          const settingsJson = await settingsRes.json();
+          if (settingsJson.settings) {
+            setSettings(prev => ({
+              ...prev,
+              notifications: settingsJson.settings.notifications_enabled ?? prev.notifications,
+              autoExecute: (settingsJson.settings.auto_execute_threshold ?? 0) >= 80 ? true : prev.autoExecute,
+              units: settingsJson.settings.preferred_units || prev.units
+            }));
+          }
+        }
+      } catch (e) {
+        console.error('Failed to fetch profile/settings', e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, [isOpen, authenticatedFetch]);
+
   const getInitials = (name) => {
     return name ? name.charAt(0).toUpperCase() : 'U';
   };
@@ -50,8 +92,32 @@ const ProfileDropdown = ({ user, logout, onProfileUpdate }) => {
     }
   };
 
-  const handleSaveProfile = () => {
-    // Call parent function to update profile
+  const handleSaveProfile = async () => {
+    if (!authenticatedFetch) return handleSaveProfileLocal();
+    setSaving(true);
+    try {
+      const res = await authenticatedFetch('http://localhost:5000/api/user/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: profileData.username,
+          email: profileData.email,
+          profilePicture: profileData.profilePicture
+        })
+      });
+      if (res.ok) {
+        const json = await res.json();
+        onProfileUpdate && onProfileUpdate(json.user || profileData);
+        setIsEditingProfile(false);
+      }
+    } catch (e) {
+      console.error('Failed to save profile', e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveProfileLocal = () => {
     if (onProfileUpdate) {
       onProfileUpdate(profileData);
     }
@@ -125,19 +191,33 @@ const ProfileDropdown = ({ user, logout, onProfileUpdate }) => {
         </select>
       </div>
 
-      <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-2">
-          <Palette className="w-4 h-4 text-cyan-400" />
-          <span className="text-white text-sm">Theme</span>
-        </div>
-        <select
-          value={settings.darkMode ? 'dark' : 'light'}
-          onChange={(e) => setSettings(prev => ({ ...prev, darkMode: e.target.value === 'dark' }))}
-          className="bg-white/10 border border-white/20 rounded-lg px-3 py-1 text-white text-sm focus:outline-none focus:border-blue-400"
+      <div className="flex justify-end pt-2">
+        <button
+          disabled={saving}
+          onClick={async () => {
+            if (!authenticatedFetch) return;
+            setSaving(true);
+            try {
+              await authenticatedFetch('http://localhost:5000/api/farm/user/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  notifications_enabled: settings.notifications,
+                  auto_execute_threshold: settings.autoExecute ? 80 : 0,
+                  preferred_units: settings.units
+                })
+              });
+              setIsSettingsOpen(false);
+            } catch (e) {
+              console.error('Failed to save settings', e);
+            } finally {
+              setSaving(false);
+            }
+          }}
+          className="bg-green-600 hover:bg-green-700 text-white text-sm px-3 py-1.5 rounded-lg"
         >
-          <option value="dark" className="bg-gray-800">Dark</option>
-          <option value="light" className="bg-gray-800">Light</option>
-        </select>
+          {saving ? 'Saving...' : 'Save Settings'}
+        </button>
       </div>
     </div>
   );
@@ -236,6 +316,9 @@ const ProfileDropdown = ({ user, logout, onProfileUpdate }) => {
                   <h3 className="text-white font-semibold">{profileData.username}</h3>
                   <p className="text-blue-200 text-sm">{profileData.email}</p>
                 </div>
+                {loading && (
+                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                )}
                 <button
                   onClick={() => setIsEditingProfile(true)}
                   className="text-blue-400 hover:text-blue-300 transition-colors"
